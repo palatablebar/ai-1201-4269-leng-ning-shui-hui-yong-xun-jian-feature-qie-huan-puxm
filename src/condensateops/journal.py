@@ -29,6 +29,14 @@ CREATE TABLE IF NOT EXISTS lookups (
     clue TEXT, scope TEXT NOT NULL, search_at INTEGER NOT NULL, count INTEGER NOT NULL,
     experiment TEXT, arm TEXT, outcome_epoch TEXT);
 CREATE INDEX IF NOT EXISTS conversation_latest ON lookups(actor, thread, id DESC);
+CREATE TABLE IF NOT EXISTS dispatches (
+    exposure INTEGER NOT NULL REFERENCES lookups(id), ref TEXT NOT NULL,
+    PRIMARY KEY (exposure, ref));
+CREATE TABLE IF NOT EXISTS rechecks (
+    exposure INTEGER NOT NULL REFERENCES lookups(id), ref TEXT NOT NULL,
+    observed_at INTEGER NOT NULL, urgency REAL NOT NULL, submitted_by TEXT NOT NULL,
+    PRIMARY KEY (exposure, ref));
+CREATE INDEX IF NOT EXISTS rechecked_points ON rechecks(observed_at, ref);
 
 
 
@@ -150,3 +158,39 @@ class InspectionLedger:
                             (demand.actor, revision, demand.thread, clue if demand.thread else None, demand.scope,
                              demand.at, results, experiment, arm, epoch))
         return cursor.lastrowid
+
+    @staticmethod
+    def record_dispatch(db, exposure, refs):
+        db.executemany('INSERT INTO dispatches(exposure, ref) VALUES (?,?)',
+                       [(exposure, ref) for ref in dict.fromkeys(refs)])
+
+    @staticmethod
+    def dispatched(db, exposure):
+        return [row[0] for row in db.execute('SELECT ref FROM dispatches WHERE exposure=? ORDER BY ref', [exposure])]
+
+    @staticmethod
+    def recheck(db, exposure, reference):
+        row = db.execute('SELECT observed_at, urgency, submitted_by FROM rechecks WHERE exposure=? AND ref=?',
+                         [exposure, reference]).fetchone()
+        return dict(row) if row else None
+
+    @staticmethod
+    def record_recheck(db, exposure, reference, observed_at, urgency, submitted_by):
+        db.execute('''INSERT INTO rechecks(exposure, ref, observed_at, urgency, submitted_by)
+                      VALUES (?,?,?,?,?)
+                      ON CONFLICT(exposure, ref) DO UPDATE SET
+                          observed_at=excluded.observed_at, urgency=excluded.urgency,
+                          submitted_by=excluded.submitted_by''',
+                   [exposure, reference, observed_at, urgency, submitted_by])
+        return InspectionLedger.recheck(db, exposure, reference)
+
+    @staticmethod
+    def calibrations(db, scope, at):
+        # Rechecks are filed by the shift that walked the point, so a later receipt is
+        # still visible to clocks that have already started. Nothing after the clock leaks in.
+        return [dict(row) for row in db.execute(
+            '''SELECT r.exposure, r.ref, r.observed_at, r.urgency, o.scope, o.thread FROM rechecks r
+               JOIN lookups o ON o.id=r.exposure
+               WHERE o.scope=? AND r.observed_at <= ?
+               ORDER BY r.observed_at DESC, r.exposure, r.ref''',
+            [scope, at])]

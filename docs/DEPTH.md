@@ -10,7 +10,7 @@
 | M4 reading_freshness | 过滤不满足现场流量复测阈值的支路 | `reading_freshness.service` | `src/condensateops/reading_freshness/decisions.py` `src/condensateops/reading_freshness/contracts.py` | `tests/test_reading_freshness.py` |
 | M5 water_priority | 将近期开关波动和回收流量转成巡检紧迫度 | `water_priority.service` | `src/condensateops/water_priority/decisions.py` `src/condensateops/water_priority/contracts.py` | `tests/test_water_priority.py` |
 | M6 access_windows | 按人员进出许可窗口过滤巡检点 | `access_windows.service` | `src/condensateops/access_windows/decisions.py` `src/condensateops/access_windows/contracts.py` | `tests/test_access_windows.py` |
-| M7 walksheet_export | 按交付门槛生成业务动作，附参考数据和诊断。 | `walksheet_export.service` | `src/condensateops/walksheet_export/publication.py` `src/condensateops/walksheet_export/contracts.py` | `tests/test_walksheet_export.py` |
+| M7 walksheet_export | 按交付门槛生成业务动作，附参考数据和诊断，并用已交复测校准下一班紧迫度。 | `walksheet_export.service` | `src/condensateops/walksheet_export/publication.py` `src/condensateops/walksheet_export/contracts.py` | `tests/test_walksheet_export.py` `tests/test_recheck_calibration.py` |
 
 ## 边界回归
 
@@ -27,3 +27,7 @@
 | TRAP-36 | 封顶等于下限时计算有效余量，禁止除零。 | `src/condensateops/reading_freshness/decisions.py` | `tests/test_reading_freshness.py::TestBusinessRules::test_degenerate_capacity_range` |
 | TRAP-31 | 极端 logit 转换为有限的概率。 | `src/condensateops/water_priority/decisions.py` | `tests/test_water_priority.py::TestBusinessRules::test_extreme_logit` |
 | TRAP-23 | 档期结束端点不能排入新任务。 | `src/condensateops/access_windows/decisions.py` | `tests/test_access_windows.py::TestBusinessRules::test_exclusive_end` |
+| TRAP-55 | 只到单点的复测不推翻既有校准，两点齐备才以实测为准。 | `src/condensateops/walksheet_export/publication.py` | `tests/test_recheck_calibration.py::TestReasoning::test_partial_receipt_does_not_override_measured_drift` |
+| TRAP-56 | 未派出的点不能交复测。 | `src/condensateops/desk.py` | `tests/test_recheck_calibration.py::TestLedger::test_undispatched_point_cannot_report` |
+| TRAP-57 | 迟到的旧记录不能冲掉更正。 | `src/condensateops/desk.py` | `tests/test_recheck_calibration.py::TestLedger::test_correction_wins_over_late_old_record` |
+| TRAP-58 | 同单两点齐备且下一班能同时入单时，发单体现实测先后。 | `src/condensateops/walksheet_export/publication.py` | `tests/test_recheck_calibration.py::TestLedger::test_second_shift_can_be_sorted_on_the_complete_order` |

@@ -469,5 +469,35 @@
       "max_jitter": 4.0,
       "min_trial_load": 38.0
     }
+  },
+  "feedback": {
+    "rechecks": [
+      {
+        "ref": "replacement-a",
+        "observed_at": 20004,
+        "urgency": 9.0
+      },
+      {
+        "ref": "replacement-b",
+        "observed_at": 20006,
+        "urgency": 6.0
+      }
+    ]
+  },
+  "nextshift": {
+    "query": "回水 漏点 复测",
+    "at": 20010,
+    "actor": "operator",
+    "scope": "desk",
+    "limit": 5,
+    "facts": {
+      "planned_liters_h": 50,
+      "branch_area": "focus-b",
+      "walk_at": 20003,
+      "priority_tilt": 0.2,
+      "minimum_depth": 8.0,
+      "max_jitter": 4.0,
+      "min_trial_load": 38.0
+    }
   }
 }

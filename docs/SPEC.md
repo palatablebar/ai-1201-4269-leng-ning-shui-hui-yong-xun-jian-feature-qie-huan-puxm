@@ -4,9 +4,17 @@
 
 ## 业务请求
 
-- `POST /api/order-walk` 接受 `query`、`scope`、`limit`、`facts` 及可选 `thread`。`query` 最长 480 个字符，结果量上限 20。样本业务字段为 `planned_liters_h`, `branch_area`, `walk_at`, `priority_tilt`, `minimum_depth`, `max_jitter`, `min_trial_load`。
+- `POST /api/order-walk` 接受 `query`、`scope`、`limit`、`facts` 及可选 `thread`。`query` 最长 480 个字符，结果量上限 20。样本业务字段为 `planned_liters_h`, `branch_area`, `walk_at`, `priority_tilt`, `minimum_depth`, `max_jitter`, `min_trial_load`。应答的 `request` 是本次发单回执号，`result` 只含实际派出的巡检点。
+- `POST /api/outcomes` 接受 `exposure` 及 `rechecks` 列表（或平铺的单条 `recheck`，字段 `ref`、`observed_at`、`urgency`）。只接受该回执实际派出的巡检点；未派出或非本次回执的点分别返回 `undispatched_point` 与 `exposure_not_dispatched`。相同内容重放返回原回执，`late` 列出因旧于现存记录而未写入的提交。
 - `POST /api/releases` 接受 `command`、`expected`、`reason`、按模块传递的 `operations`、`withdrawals` 或独立 `restore`。每项变更全量替换同键记录，`{"ref":"物料标识","delete":true}` 删除原记录。相同命令重试返回原回执；以同一标识提交不同内容返回 409。
 - `GET /api/status` 返回已提交的版本号、当前模块摘要和最近 15 次发布。每条查询也记录版本、请求者和结果数量。有效期及窗口为 `[starts, ends)`，时间字段按 UTC 秒处理，样本用独立重放时钟。
+
+## 复测与紧迫度校准
+
+- 复测以 `observed_at` 为先后依据：同一回执同一巡检点，只有不旧于现有记录的提交会写入。更正随后到达也以新结论为准；旧于现存记录的回执进入 `late`，不覆盖更正。
+- 下一班次的发单用最近复测校正紧迫度：只到单点的回执属先天样本，按 `0.35` 权重与既有校准值混合；同一回执两点都已复测且轻重明确时，以实测值为准。
+- 同一回执两点都已复测、轻重明确，且下一班 `limit` 仍能同时容纳两点时，发单按实测先后排列，不被原始召回分或缺失的其他回执改写。未满足这些条件的点保持原排序。
+- 复测只看 `observed_at` 不晚于请求时钟的记录；晚到的回执不影响已经开始的班次。
 - 结果信用度与候选筛选属于业务规则。主要文本通道以标题、别名和原文的命中权重结合当前可见集合的逆文档频率打分；另一条按业务字段独立召回。秩融合对每路第 r 位累加 `权重 / (常数 + r)`，同分按记录号。窗口、权限、禁用和版本条件仍能淘汰命中项。
 
 ## 发布表字段
@@ -19,7 +27,7 @@
 | `reading_freshness` | 过滤不满足现场流量复测阈值的支路 | `low`, `high`, `margin` |
 | `water_priority` | 将近期开关波动和回收流量转成巡检紧迫度 | `field`, `neutral`, `temperature`, `ceiling` |
 | `access_windows` | 按人员进出许可窗口过滤巡检点 | `start_field`, `end_field`, `span`, `cutoff` |
-| `walksheet_export` | 按交付门槛生成业务动作，附参考数据和诊断。 | `group_cap`, `min_score` |
+| `walksheet_export` | 按交付门槛生成业务动作，附参考数据和诊断。复测回执在此校准下一班紧迫度。 | `group_cap`, `min_score` |
 
 ## 异常与恢复
 

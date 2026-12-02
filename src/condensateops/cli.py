@@ -14,7 +14,7 @@ from .schema import ContractError
 ROOT = Path(__file__).resolve().parents[2]
 SAMPLES = ROOT / 'sample_data' / 'condensate_meter_register.json'
 LOOKUP = 'order-walk'
-EXPERIMENT = False
+EXPERIMENT = True
 
 
 def read_input(path):
@@ -39,9 +39,10 @@ def trace_case(desk, sample):
         outcome = None
     receipt = desk.publish(sample['restore'])
     restored = desk.lookup(sample['recheck'])
+    handover = desk.lookup(sample['nextshift']) if EXPERIMENT and 'nextshift' in sample else None
     return {'installation': first, 'normal': normal, 'change': damaged, 'degraded': degraded,
-            'feedback': outcome, 'restore': receipt, 'recheck': restored, 'journal': desk.status()}
-
+            'feedback': outcome, 'restore': receipt, 'recheck': restored, 'nextshift': handover,
+            'journal': desk.status()}
 
 def create_parser():
     control = argparse.ArgumentParser(prog='condensateops', description='冷凝水回用巡检特征切换')

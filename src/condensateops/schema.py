@@ -153,6 +153,7 @@ class WalkReview:
     meter_profiles: dict = field(default_factory=dict)
     previous_round: dict = field(default_factory=dict)
     feedback: dict = field(default_factory=dict)
+    recheck_samples: dict = field(default_factory=dict)
     internal: dict = field(default_factory=dict)
     indexed: set[str] | None = None
     withdrawn: set[str] = field(default_factory=set)

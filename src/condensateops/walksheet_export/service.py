@@ -3,7 +3,7 @@ import json
 
 from ..schema import ContractError, encode, key
 from .contracts import WalksheetEdition, verify
-from .publication import select_representatives
+from .publication import calibrate, select_representatives
 
 STAGE = 'walksheet_export'
 
@@ -36,4 +36,5 @@ def apply_patch(previous, changes, revision):
 
 def evaluate(frame, source):
     decoded = [WalksheetEdition.parse(row) for row in source]
+    calibrate(frame)
     select_representatives(frame, decoded)

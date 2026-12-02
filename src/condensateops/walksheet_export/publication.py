@@ -2,6 +2,48 @@ from collections import Counter, defaultdict
 from heapq import heappop, heappush
 from .contracts import outlet
 
+PARTIAL_RECHECK = .35
+
+
+def calibrate(frame):
+    """Turn completed rechecks into the urgency used to rank next shift's walk points.
+
+    A branch that was rechecked on its own only gets a cautious correction, because early
+    receipts are not a representative sample. Once both points of one order are in, their
+    measured urgency is authoritative and the pair keeps its measured precedence.
+    """
+    samples = frame.recheck_samples or {}
+    measured = samples.get('points', {})
+    paired = {}
+    for order in samples.get('orders', []):
+        for position, point in enumerate(order['points'], 1):
+            paired[point['ref']] = (order['exposure'], position, len(order['points']))
+    applied = {}
+    for ref, model in tuple(frame.walk_candidates.items()):
+        point = measured.get(ref)
+        if point is None:
+            continue
+        urgency = point['urgency'] / 10.
+        drift = model.telemetry_facts.get('calibrated_priority')
+        if ref in paired:
+            exposure, position, size = paired[ref]
+            value, source = urgency, 'complete_order'
+        else:
+            exposure, position, size = point.get('exposure'), None, None
+            value, source = PARTIAL_RECHECK * urgency + (1 - PARTIAL_RECHECK) * (drift or 0.), 'partial_receipt'
+        audit = {'observed_at': point['observed_at'], 'urgency': point['urgency'],
+                 'source': source, 'exposure': exposure, 'applied': round(value, 7)}
+        if position is not None:
+            audit['order_size'] = size
+            audit['position'] = position
+        frame.walk_candidates[ref] = model.vote('recheck_urgency', value * .2,
+                                                calibrated_priority=round(value, 7), recheck=audit)
+        applied[ref] = audit
+    if applied:
+        frame.walk_trace['calibration'] = {'points': applied,
+                                           'complete_orders': [order['exposure']
+                                                               for order in samples.get('orders', [])]}
+
 def select_representatives(frame, versions):
     settings = outlet(frame,versions)
     by_group = defaultdict(list)
@@ -22,11 +64,29 @@ def select_representatives(frame, versions):
             frame.reject(model.ref,'publication_group_limit')
         candidates.extend(packets[:settings.group_cap])
     primary = settings.fields.get('mandatory_group')
-    candidates.sort(key=lambda pair: (primary is not None and pair[0].group!=primary, operational_priority(pair[0],frame)))
-    delivered = [packet for _,packet in candidates[:frame.demand.limit]]
+    candidates.sort(key=lambda pair: (primary is not None and pair[0].group != primary,
+                                      operational_priority(pair[0], frame)))
+    delivered = [packet for _, packet in candidates[:frame.demand.limit]]
+    delivered = enforce_rechecked_precedence(frame, delivered)
     if len(delivered) < settings.fields.get('minimum_choices',0) or (primary and not any(x['group']==primary for x in delivered)):
         frame.reading_exceptions['coverage_below_publication_minimum'] += 1
     return finalize(frame,settings,delivered)
+
+
+def enforce_rechecked_precedence(frame, delivered):
+    """Keep a fully rechecked order's measured precedence inside the dispatch."""
+    orders = {order['exposure']: order['points'] for order in (frame.recheck_samples or {}).get('orders', [])}
+    ranks = {item.get('ref'): position for position, item in enumerate(delivered)}
+    for points in orders.values():
+        refs = [point['ref'] for point in points]
+        if not all(ref in ranks for ref in refs):
+            continue
+        slots = sorted(ranks[ref] for ref in refs)
+        for slot, ref in zip(slots, refs):
+            ranks[ref] = slot
+        rebuilt = sorted(delivered, key=lambda item: ranks.get(item.get('ref'), len(delivered)))
+        delivered[:] = rebuilt
+    return delivered
 
 
 def operational_priority(option, frame):
@@ -43,7 +103,7 @@ def finalize(frame, proof, delivered):
     publication_record(frame)
 
 
-RESULT_KEYS = ('feature_view', 'calibrated_priority', 'itinerary', 'recall', 'criteria', 'source_trace')
+RESULT_KEYS = ('feature_view', 'calibrated_priority', 'itinerary', 'recall', 'criteria', 'source_trace', 'recheck')
 
 
 def result_record(entry, frame):

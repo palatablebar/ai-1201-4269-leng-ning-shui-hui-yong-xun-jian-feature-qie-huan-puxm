@@ -27,6 +27,11 @@ curl -s http://127.0.0.1:18368/api/order-walk \
   -H 'Content-Type: application/json' \
   -H 'Authorization: Bearer condensateops-replay-local' \
   --data-binary @sample_data/request.json
+# 用上一步应答里的 request 作 exposure 交复测
+curl -s http://127.0.0.1:18368/api/outcomes \
+  -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer condensateops-replay-local' \
+  --data '{"exposure": 1, "rechecks": [{"ref": "replacement-a", "observed_at": 20004, "urgency": 6.5}]}'
 docker compose down
 ```
 
